@@ -1,0 +1,16 @@
+# Lean 4 / Lake build artifacts
+lean4/.lake/
+lean4/build/
+
+# Compiled verifier binaries & temporary files
+verify/*.exe
+verify/redteam_*
+!verify/redteam_*.rs
+*.tmp
+*.log
+
+# OS / Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

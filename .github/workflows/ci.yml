@@ -1,0 +1,60 @@
+name: Verify BB(9) > G64 Formal Proof
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  lean4-verify:
+    name: Lean 4.16.0 Kernel Verification (Zero Mathlib)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install elan and matching Lean toolchain
+        run: |
+          curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Check for forbidden proof shortcuts
+        run: |
+          if grep -rnE '(^[[:space:]]*(private[[:space:]]+|protected[[:space:]]+)?axiom[[:space:]]|\bsorry\b|\bnative_decide\b|@\[implemented_by|@\[extern\b)' lean4/BB9 lean4/BB9.lean; then
+            echo "ERROR: Forbidden construct found in Lean sources!"
+            exit 1
+          fi
+          echo "PASS: No sorry, custom axiom, native_decide, or extern overrides found."
+
+      - name: Clean build Lean 4 proof and verify axioms
+        working-directory: lean4
+        run: |
+          lake clean
+          lake build 2>&1 | tee build.log
+          grep -q "'BB9.P6_G64_standard_string' does not depend on any axioms" build.log
+          grep -q "'BB9.P6_G64_beats_G64' depends on axioms: \[propext, Classical.choice, Quot.sound\]" build.log
+          grep -q "'BB9.P6_G64_halts_exceeding_G_pent3' depends on axioms: \[propext, Classical.choice, Quot.sound\]" build.log
+          echo "PASS: All top-level theorems built cleanly and use only standard Lean 4 axioms."
+
+  independent-scripts:
+    name: Independent Node.js & Rust Verifiers
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Run Node.js finite-window and BigInt verifiers
+        run: |
+          node verify/symbolic_proof_p6.mjs
+          node verify/prove_p6_arithmetic.mjs
+
+      - name: Compile and run standalone Rust verifiers
+        run: |
+          rustc -O verify/redteam_p6_g64.rs -o /tmp/redteam_p6_g64
+          /tmp/redteam_p6_g64
+          rustc -O verify/redteam_complete_symbolic_proof.rs -o /tmp/redteam_sym
+          /tmp/redteam_sym
+          rustc -O verify/redteam_p6_full_audit.rs -o /tmp/redteam_audit
+          /tmp/redteam_audit
